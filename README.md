@@ -8,6 +8,8 @@ Scan your system, review suggested optimizations, apply only what you choose, an
   <em>Built with Electron, React, TypeScript, and Tailwind CSS</em>
 </p>
 
+[![Build](https://github.com/SyroxXploits/Optimizer-Guard/actions/workflows/build.yml/badge.svg)](https://github.com/SyroxXploits/Optimizer-Guard/actions/workflows/build.yml)
+
 ---
 
 ## Screenshots
@@ -70,9 +72,11 @@ Optimizer Guard is intentionally conservative.
 
 ### Requirements
 
-- Windows 10 or 11
+- Windows 10 or 11 to run the desktop app and packaging scripts
 - Node.js 18 or newer
 - npm
+
+The UI can be type-checked and bundled on other platforms, but scheduled-task, cleanup, uninstall, and NVIDIA actions call Windows tools.
 
 ### Install
 
@@ -86,6 +90,12 @@ npm install
 
 ```bash
 npm run dev
+```
+
+### Type-check
+
+```bash
+npm run typecheck
 ```
 
 ### Build a Windows release
@@ -116,10 +126,14 @@ src/
 |       |-- App.tsx
 |       |-- env.d.ts
 |       |-- index.tsx
+|       |-- assets/
 |       `-- styles/
 |           `-- globals.css
 `-- shared/
     `-- types.ts
+docs/screenshots/      # README screenshots generated from demo data
+resources/             # App icons
+scripts/make-ico.mjs   # Regenerates resources/icon.ico from icon.png
 ```
 
 ## Screenshot Mode

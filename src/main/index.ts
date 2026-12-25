@@ -60,8 +60,9 @@ function createWindow(): void {
   }
 }
 
-async function runSmokeTest(window: BrowserWindow | null): Promise<void> {
-  if (!window) return
+async function runSmokeTest(targetWindow: BrowserWindow | null): Promise<void> {
+  if (!targetWindow) return
+  const window = targetWindow
   const outputDir = join(process.cwd(), 'debug')
   mkdirSync(outputDir, { recursive: true })
   window.setSize(1440, 960)
@@ -303,10 +304,12 @@ function registerIpc(): void {
     else mainWindow.maximize()
   })
   ipcMain.handle('window:close', () => mainWindow?.close())
-  ipcMain.handle('shell:open-external', async (_event, url: string) => shell.openExternal(url))
+  ipcMain.handle('shell:open-external', async (_event, url: unknown) => {
+    await shell.openExternal(assertHttpsUrl(url))
+  })
 
   ipcMain.handle('settings:get', () => service.getSettings())
-  ipcMain.handle('settings:set', (_event, settings: AppSettings) => service.saveSettings(settings))
+  ipcMain.handle('settings:set', (_event, settings: unknown) => service.saveSettings(assertSettings(settings)))
   ipcMain.handle('snapshot:get', () => service.getSnapshot())
   ipcMain.handle('logs:open', () => service.openLogPath())
   ipcMain.handle('logs:path', () => service.getLogPath())
@@ -315,41 +318,115 @@ function registerIpc(): void {
   ipcMain.handle('system:is-admin', () => service.isAdmin())
   ipcMain.handle('system:info', () => service.querySystemInfo())
   ipcMain.handle('tasks:query', () => service.queryTasks())
-  ipcMain.handle('tasks:set-state', (_event, taskPath: string, enable: boolean) =>
-    service.setTaskState(taskPath, enable, false)
+  ipcMain.handle('tasks:set-state', (_event, taskPath: unknown, enable: unknown) =>
+    service.setTaskState(assertNonEmptyString(taskPath, 'task path'), assertBoolean(enable, 'enable'), false)
   )
   ipcMain.handle('features:query', () => service.queryFeatures())
-  ipcMain.handle('features:set-state', (_event, featureName: string, enable: boolean) =>
-    service.setFeature(featureName, enable, false)
+  ipcMain.handle('features:set-state', (_event, featureName: unknown, enable: unknown) =>
+    service.setFeature(assertNonEmptyString(featureName, 'feature name'), assertBoolean(enable, 'enable'), false)
   )
 
   ipcMain.handle('clean:scan', (event) =>
     service.scanCleaningTargets((progress) => event.sender.send('operation:progress', progress))
   )
-  ipcMain.handle('clean:run', (event, ids: string[]) =>
-    service.cleanTargets(ids, false, (progress) => event.sender.send('operation:progress', progress))
+  ipcMain.handle('clean:run', (event, ids: unknown) =>
+    service.cleanTargets(assertStringArray(ids, 'cleanup target ids'), false, (progress) =>
+      event.sender.send('operation:progress', progress)
+    )
   )
   ipcMain.handle('uninstall:query', () => service.queryInstalledApps())
-  ipcMain.handle('uninstall:launch', (_event, appId: string) => service.launchUninstaller(appId))
-  ipcMain.handle('uninstall:batch', (event, request: BatchUninstallRequest) =>
-    service.batchUninstall(request, (progress) => event.sender.send('operation:progress', progress))
+  ipcMain.handle('uninstall:launch', (_event, appId: unknown) => service.launchUninstaller(assertNonEmptyString(appId, 'application id')))
+  ipcMain.handle('uninstall:batch', (event, request: unknown) =>
+    service.batchUninstall(assertBatchUninstallRequest(request), (progress) => event.sender.send('operation:progress', progress))
   )
-  ipcMain.handle('uninstall:scan-leftovers', (event, appId: string) =>
-    service.scanUninstallLeftovers(appId, (progress) => event.sender.send('operation:progress', progress))
+  ipcMain.handle('uninstall:scan-leftovers', (event, appId: unknown) =>
+    service.scanUninstallLeftovers(assertNonEmptyString(appId, 'application id'), (progress) =>
+      event.sender.send('operation:progress', progress)
+    )
   )
-  ipcMain.handle('uninstall:scan-leftovers-many', (event, appIds: string[]) =>
-    service.scanUninstallLeftoversMany(appIds, (progress) => event.sender.send('operation:progress', progress))
+  ipcMain.handle('uninstall:scan-leftovers-many', (event, appIds: unknown) =>
+    service.scanUninstallLeftoversMany(assertStringArray(appIds, 'application ids'), (progress) =>
+      event.sender.send('operation:progress', progress)
+    )
   )
-  ipcMain.handle('uninstall:remove-leftovers', (event, ids: string[]) =>
-    service.removeUninstallLeftovers(ids, (progress) => event.sender.send('operation:progress', progress))
+  ipcMain.handle('uninstall:remove-leftovers', (event, ids: unknown) =>
+    service.removeUninstallLeftovers(assertStringArray(ids, 'leftover ids'), (progress) =>
+      event.sender.send('operation:progress', progress)
+    )
   )
 
   ipcMain.handle('nvidia:state', () => service.queryNvidiaState())
-  ipcMain.handle('nvidia:apply', (_event, request: ApplyNvidiaProfileRequest) =>
-    service.applyNvidiaProfile(request, false)
+  ipcMain.handle('nvidia:apply', (_event, request: unknown) =>
+    service.applyNvidiaProfile(assertNvidiaProfileRequest(request), false)
   )
 
-  ipcMain.handle('restore:run', (_event, id: string) => service.restore(id, false))
+  ipcMain.handle('restore:run', (_event, id: unknown) => service.restore(assertNonEmptyString(id, 'restore id'), false))
+}
+
+function assertHttpsUrl(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) throw new Error('A valid HTTPS URL is required.')
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    throw new Error('A valid HTTPS URL is required.')
+  }
+  if (parsed.protocol !== 'https:') throw new Error('Only HTTPS links can be opened.')
+  return parsed.toString()
+}
+
+function assertNonEmptyString(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`A valid ${label} is required.`)
+  return value
+}
+
+function assertBoolean(value: unknown, label: string): boolean {
+  if (typeof value !== 'boolean') throw new Error(`A valid ${label} flag is required.`)
+  return value
+}
+
+function assertStringArray(value: unknown, label: string): string[] {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string' || !item.trim())) {
+    throw new Error(`A valid list of ${label} is required.`)
+  }
+  return value
+}
+
+function assertSettings(value: unknown): AppSettings {
+  if (!value || typeof value !== 'object') throw new Error('Valid settings are required.')
+  const settings = value as Partial<AppSettings>
+  if (typeof settings.preferredResolution !== 'string' || typeof settings.lastTab !== 'string') {
+    throw new Error('Settings must include preferredResolution and lastTab.')
+  }
+  return {
+    preferredResolution: settings.preferredResolution,
+    lastTab: settings.lastTab,
+    nvidiaProfile: settings.nvidiaProfile
+  }
+}
+
+function assertBatchUninstallRequest(value: unknown): BatchUninstallRequest {
+  if (!value || typeof value !== 'object') throw new Error('A valid uninstall request is required.')
+  const request = value as Partial<BatchUninstallRequest>
+  return {
+    appIds: assertStringArray(request.appIds, 'application ids'),
+    silent: assertBoolean(request.silent, 'silent'),
+    autoDeleteLeftovers: assertBoolean(request.autoDeleteLeftovers, 'autoDeleteLeftovers')
+  }
+}
+
+function assertNvidiaProfileRequest(value: unknown): ApplyNvidiaProfileRequest {
+  if (!value || typeof value !== 'object') throw new Error('A valid NVIDIA profile request is required.')
+  const request = value as Partial<ApplyNvidiaProfileRequest>
+  if (!request.profile || typeof request.profile !== 'object') throw new Error('A NVIDIA profile is required.')
+  return {
+    profile: request.profile,
+    patchNvidiaAppResolution: assertBoolean(request.patchNvidiaAppResolution, 'patchNvidiaAppResolution'),
+    disableOverlay: assertBoolean(request.disableOverlay, 'disableOverlay'),
+    setGameMode: assertBoolean(request.setGameMode, 'setGameMode'),
+    disableGameDvr: assertBoolean(request.disableGameDvr, 'disableGameDvr'),
+    disableDeliveryOptimization: assertBoolean(request.disableDeliveryOptimization, 'disableDeliveryOptimization')
+  }
 }
 
 async function checkForUpdates(): Promise<UpdateCheckResult> {

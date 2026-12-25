@@ -93,9 +93,13 @@ export class OptimizerService {
   }
 
   saveSettings(settings: AppSettings): AppSettings {
-    this.settings = settings
-    this.writeJson(this.settingsFile, settings)
-    return settings
+    this.settings = {
+      ...this.settings,
+      ...settings,
+      nvidiaProfile: settings.nvidiaProfile ?? this.settings.nvidiaProfile
+    }
+    this.writeJson(this.settingsFile, this.settings)
+    return this.settings
   }
 
   getSnapshot(): AppSnapshot {
@@ -365,7 +369,7 @@ export class OptimizerService {
           '-ExecutionPolicy',
           'Bypass',
           '-Command',
-          `${enable ? 'Disable' : 'Enable'}-WindowsOptionalFeature -Online -FeatureName '${featureName}' -NoRestart`
+          `${enable ? 'Disable' : 'Enable'}-WindowsOptionalFeature -Online -FeatureName '${escapePowerShellSingle(featureName)}' -NoRestart`
         ],
         elevated: true
       })
@@ -1174,16 +1178,17 @@ $found = foreach ($item in $items) {
     if (!result.success) {
       return { name: '', driverVersion: '', vramMb: null, usagePercent: null, temperatureC: null, graphicsClockMhz: null, memoryClockMhz: null, maxGraphicsClockMhz: null }
     }
-    const [name, driverVersion, vram, usage, temp, graphicsClock, memoryClock, maxGraphicsClock] = result.stdout.trim().split(',').map((item) => item.trim())
+    const firstGpu = result.stdout.trim().split(/\r?\n/)[0] ?? ''
+    const [name, driverVersion, vram, usage, temp, graphicsClock, memoryClock, maxGraphicsClock] = firstGpu.split(',').map((item) => item.trim())
     return {
       name,
       driverVersion,
-      vramMb: Number(vram) || null,
-      usagePercent: Number(usage) || null,
-      temperatureC: Number(temp) || null,
-      graphicsClockMhz: Number(graphicsClock) || null,
-      memoryClockMhz: Number(memoryClock) || null,
-      maxGraphicsClockMhz: Number(maxGraphicsClock) || null
+      vramMb: parseSmiNumber(vram),
+      usagePercent: parseSmiNumber(usage),
+      temperatureC: parseSmiNumber(temp),
+      graphicsClockMhz: parseSmiNumber(graphicsClock),
+      memoryClockMhz: parseSmiNumber(memoryClock),
+      maxGraphicsClockMhz: parseSmiNumber(maxGraphicsClock)
     }
   }
 
@@ -1293,10 +1298,24 @@ $found = foreach ($item in $items) {
   private async runElevatedPowerShell(
     script: string,
     label: string,
-    _dryRun: boolean,
+    dryRun: boolean,
     kind: CommandLogEntry['kind'],
     timeoutMs = 10 * 60_000
   ): Promise<CommandLogEntry> {
+    if (dryRun) {
+      return this.addLog({
+        kind,
+        label,
+        command: 'powershell.exe',
+        args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
+        stdout: 'Dry run: elevated command was not executed.',
+        stderr: '',
+        exitCode: 0,
+        success: true,
+        dryRun: true,
+        elevated: true
+      })
+    }
     const sharedRoot = process.env.ProgramData ? join(process.env.ProgramData, 'OptimizerGuard') : this.dataDir
     const workDir = join(sharedRoot, 'elevated')
     mkdirSync(workDir, { recursive: true })
@@ -1330,8 +1349,8 @@ if (Test-Path -LiteralPath '${escapedStdoutFile}') { $out = Get-Content -Literal
 if (Test-Path -LiteralPath '${escapedStderrFile}') { $err = (($err | Out-String) + (Get-Content -LiteralPath '${escapedStderrFile}' -Raw -ErrorAction SilentlyContinue)).Trim() }
 [pscustomobject]@{ stdout = $out; stderr = $err; exitCode = $code } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath '${escapedResultFile}' -Encoding UTF8
 `
-    writeFileSync(payloadScript, powerShellPrelude(script), 'utf8')
-    writeFileSync(helperScript, wrapped, 'utf8')
+    writePowerShellFile(payloadScript, powerShellPrelude(script))
+    writePowerShellFile(helperScript, wrapped)
     const launchScript = [
       `$helper = '${escapedHelperScript}'`,
       "$arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $helper)",
@@ -1360,7 +1379,7 @@ if (Test-Path -LiteralPath '${escapedStderrFile}') { $err = (($err | Out-String)
     let exitCode = launch.exitCode
     if (existsSync(resultFile)) {
       try {
-        const parsed = JSON.parse(readFileSync(resultFile, 'utf8'))
+        const parsed = JSON.parse(stripBom(readFileSync(resultFile, 'utf8')))
         stdout = parsed.stdout ?? stdout
         stderr = parsed.stderr ?? stderr
         exitCode = Number(parsed.exitCode ?? exitCode)
@@ -1438,6 +1457,20 @@ if (Test-Path -LiteralPath '${escapedStderrFile}') { $err = (($err | Out-String)
   }
 
   private async runCommand(command: string, args: string[], options: CommandOptions): Promise<CommandLogEntry> {
+    if (options.dryRun) {
+      return this.addLog({
+        kind: options.kind,
+        label: options.label,
+        command,
+        args,
+        stdout: 'Dry run: command was not executed.',
+        stderr: '',
+        exitCode: 0,
+        success: true,
+        dryRun: true,
+        elevated: Boolean(options.elevated)
+      })
+    }
     return new Promise((resolve) => {
       const child = spawn(command, args, { windowsHide: true })
       let stdout = ''
@@ -1467,7 +1500,7 @@ if (Test-Path -LiteralPath '${escapedStderrFile}') { $err = (($err | Out-String)
           stderr: `${stderr}${error.message}`,
           exitCode: 1,
           success: false,
-          dryRun: false,
+          dryRun: Boolean(options.dryRun),
           elevated: Boolean(options.elevated)
         })
       })
@@ -1481,7 +1514,7 @@ if (Test-Path -LiteralPath '${escapedStderrFile}') { $err = (($err | Out-String)
           stderr: timedOut ? `${stderr}\nTimed out after ${Math.round(timeoutMs / 1000)} seconds.`.trim() : stderr,
           exitCode: timedOut ? 124 : code,
           success: !timedOut && code === 0,
-          dryRun: false,
+          dryRun: Boolean(options.dryRun),
           elevated: Boolean(options.elevated)
         })
       })
@@ -1513,7 +1546,7 @@ if (Test-Path -LiteralPath '${escapedStderrFile}') { $err = (($err | Out-String)
 
   private readJson<T>(file: string, fallback: T): T {
     try {
-      return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as T) : fallback
+      return existsSync(file) ? (JSON.parse(stripBom(readFileSync(file, 'utf8'))) as T) : fallback
     } catch {
       return fallback
     }
@@ -2462,6 +2495,19 @@ function detectOverclockable(cpuName: string, board: string): string {
 function numberOrNull(value: unknown): number | null {
   const number = Number(value)
   return Number.isFinite(number) ? number : null
+}
+
+function parseSmiNumber(value: string | undefined): number | null {
+  if (!value || /n\/a/i.test(value)) return null
+  return numberOrNull(value)
+}
+
+function stripBom(value: string): string {
+  return value.replace(/^\uFEFF/, '')
+}
+
+function writePowerShellFile(file: string, contents: string): void {
+  writeFileSync(file, `\uFEFF${contents}`, 'utf8')
 }
 
 function formatWmiDate(value: string): string {

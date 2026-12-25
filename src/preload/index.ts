@@ -124,12 +124,12 @@ const demoLeftovers: LeftoverCandidate[] = [
 ]
 
 const demoApi = {
-  appVersion: async () => '1.2.0',
+  appVersion: async () => '1.2.3',
   checkForUpdates: async () => ({
-    currentVersion: '1.2.0',
-    latestVersion: '1.2.0',
-    releaseName: 'Optimizer Guard v1.2.0',
-    releaseUrl: 'https://github.com/SyroxXploits/Optimizer-Guard/releases/tag/v1.2.0',
+    currentVersion: '1.2.3',
+    latestVersion: '1.2.3',
+    releaseName: 'Optimizer Guard v1.2.3',
+    releaseUrl: 'https://github.com/SyroxXploits/Optimizer-Guard/releases/tag/v1.2.3',
     isUpdateAvailable: false
   }),
   minimize: async () => undefined,

@@ -3,7 +3,6 @@ import type React from 'react'
 import {
   Activity,
   AppWindow,
-  Brush,
   CheckCircle2,
   ChevronRight,
   Cpu,
@@ -221,12 +220,12 @@ function App(): JSX.Element {
         )}
 
         {activeTab === 'tasks' && (
-          <TaskDisabler settings={settings} runBusy={runBusy} setNotice={setNotice} snapshot={snapshot} />
+          <TaskDisabler runBusy={runBusy} setNotice={setNotice} snapshot={snapshot} />
         )}
         {activeTab === 'system' && <SystemPanel runBusy={runBusy} />}
         {visitedTabs.has('cleaning') && (
           <div className={activeTab === 'cleaning' ? 'persistent-tab active' : 'persistent-tab'}>
-            <CleaningPanel settings={settings} runBusy={runBusy} setNotice={setNotice} progress={operationProgress} />
+            <CleaningPanel runBusy={runBusy} setNotice={setNotice} progress={operationProgress} />
           </div>
         )}
         {visitedTabs.has('uninstaller') && (
@@ -237,7 +236,7 @@ function App(): JSX.Element {
         {activeTab === 'nvidia' && (
           <NvidiaPanel settings={settings} saveSettings={saveSettings} runBusy={runBusy} setNotice={setNotice} />
         )}
-        {activeTab === 'logs' && <LogsPanel snapshot={snapshot} settings={settings} runBusy={runBusy} refreshSnapshot={refreshSnapshot} />}
+        {activeTab === 'logs' && <LogsPanel snapshot={snapshot} runBusy={runBusy} refreshSnapshot={refreshSnapshot} />}
         {activeTab === 'about' && <AboutPanel runBusy={runBusy} version={version} />}
       </main>
     </div>
@@ -245,12 +244,10 @@ function App(): JSX.Element {
 }
 
 function TaskDisabler({
-  settings,
   runBusy,
   setNotice,
   snapshot
 }: {
-  settings: AppSettings
   runBusy: <T>(label: string, task: () => Promise<T>, success?: string) => Promise<T | null>
   setNotice: (notice: string) => void
   snapshot: AppSnapshot | null
@@ -462,7 +459,7 @@ function SystemPanel({
                 <Spec label="Cores / Threads" value={`${info.cpu.cores} / ${info.cpu.threads}`} />
                 <Spec label="Current clock" value={mhzLabel(info.cpu.currentClockMhz)} />
                 <Spec label="Base / Max clock" value={`${mhzLabel(info.cpu.baseClockMhz)} / ${mhzLabel(info.cpu.maxClockMhz)}`} />
-                <Spec label="Usage" value={`${info.cpu.usagePercent ?? 0}%`} />
+                <Spec label="Usage" value={info.cpu.usagePercent !== null ? `${info.cpu.usagePercent}%` : 'Unknown'} />
                 <Spec label="OC hint" value={info.cpu.overclockNote} />
               </div>
               <div className="core-grid">
@@ -519,12 +516,10 @@ function SystemPanel({
 }
 
 function CleaningPanel({
-  settings,
   runBusy,
   setNotice,
   progress
 }: {
-  settings: AppSettings
   runBusy: <T>(label: string, task: () => Promise<T>, success?: string) => Promise<T | null>
   setNotice: (notice: string) => void
   progress: OperationProgress | null
@@ -1177,12 +1172,10 @@ function NvidiaPanel({
 
 function LogsPanel({
   snapshot,
-  settings,
   runBusy,
   refreshSnapshot
 }: {
   snapshot: AppSnapshot | null
-  settings: AppSettings
   runBusy: <T>(label: string, task: () => Promise<T>, success?: string) => Promise<T | null>
   refreshSnapshot: () => Promise<void>
 }): JSX.Element {
