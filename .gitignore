@@ -4,16 +4,16 @@ node_modules/
 # Build output
 dist/
 out/
-
-# TypeScript incremental build info
 *.tsbuildinfo
 
-# Logs
+# Logs and local runtime data
 *.log
 logs/
 debug/
 nvidia-app-resolution-backups/
 optimizer-guard/
+coverage/
+.cache/
 
 # Editor / OS
 .claude/
@@ -21,7 +21,15 @@ optimizer-guard/
 .idea/
 .DS_Store
 Thumbs.db
+Desktop.ini
 
-# Environment
+# Environment and secrets
 .env
-.env.local
+.env.*
+!.env.example
+
+# Package manager leftovers
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*

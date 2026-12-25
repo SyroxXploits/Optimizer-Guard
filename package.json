@@ -10,28 +10,25 @@
     "type": "git",
     "url": "https://github.com/SyroxXploits/Optimizer-Guard.git"
   },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "smoke": "electron-vite build && set OPTIMIZER_GUARD_SMOKE=1&& electron .",
     "package": "electron-vite build && electron-builder",
     "package:win": "electron-vite build && electron-builder --win",
     "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
-    "@electron-toolkit/preload": "^3.0.1",
-    "@electron-toolkit/utils": "^3.0.0",
-    "chokidar": "^3.6.0",
-    "electron-store": "^8.2.0",
-    "electron-updater": "^6.8.3",
-    "node-fetch": "^2.7.0",
-    "systray2": "^2.0.5"
+    "@electron-toolkit/utils": "^3.0.0"
   },
   "devDependencies": {
     "@electron-toolkit/tsconfig": "^1.0.1",
     "@types/node": "^20.14.9",
-    "@types/node-fetch": "^2.6.11",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",

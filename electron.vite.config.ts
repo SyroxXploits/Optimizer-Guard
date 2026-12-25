@@ -12,7 +12,7 @@ export default defineConfig({
     },
     build: {
       rollupOptions: {
-        external: ['electron', 'chokidar', 'electron-store', 'node-fetch']
+        external: ['electron']
       }
     }
   },
